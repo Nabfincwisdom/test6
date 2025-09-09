@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FRM Part II — Quiz (v7)</title>
+  <style>
+    :root{--bg:#f8fafc;--card:#fff;--text:#0f172a;--muted:#475569;--grid:#cbd5e1;--border:#334155;--ok:#065f46;--bad:#9f1239}
+    [data-theme="dark"]{--bg:#0b1220;--card:#0f172a;--text:#e5e7eb;--muted:#94a3b8;--grid:#475569;--border:#64748b;--ok:#34d399;--bad:#f87171}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif}
+    .wrap{max-width:1100px;margin:16px auto;padding:0 12px}
+    .toolbar,.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+    .btn{appearance:none;border:1px solid var(--grid);background:var(--card);color:var(--text);padding:6px 10px;border-radius:10px;cursor:pointer}
+    .chip{display:inline-block;padding:2px 8px;border:1px solid var(--grid);border-radius:999px;background:transparent;color:var(--muted);font-size:12px}
+    .switch{display:flex;align-items:center;gap:6px}
+    .card{background:var(--card);border:1px solid var(--grid);border-radius:12px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+    .content{padding:12px}
+    pre{white-space:pre-wrap;background:#0b122010;border:1px dashed var(--grid);padding:8px;border-radius:10px}
+    table.grid{width:100%;border-collapse:separate;border-spacing:0}
+    table.grid th,table.grid td{border:1.5px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top}
+    table.grid thead th{background:#e2e8f0}
+    table.grid tr:nth-child(even) td{background:#0b122008}
+    .opts{display:grid;gap:6px;margin-top:8px}
+    label.opt{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--grid);border-radius:10px;padding:8px;background:transparent}
+    details{margin-top:8px}
+    details summary{cursor:pointer;font-weight:600}
+    /* equation blocks */
+    .eq-block{border:1px dashed var(--grid);background:#0b122010;padding:8px;border-radius:10px;margin:8px 0}
+    .eq-row{display:flex;gap:8px;align-items:baseline;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+    .eq-row .lhs{flex:1;white-space:pre-wrap}
+    .eq-row .eq{min-width:14px;text-align:center}
+    .eq-row .rhs{min-width:140px;white-space:pre-wrap}
+    .eq-row.final .rhs{font-weight:700;color:var(--ok)}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FRM Part II — Quiz (v7)</h1>
+  <div class="toolbar">
+    <button class="btn" id="newSet">New Random</button>
+    <button class="btn" id="check">Check Score</button>
+    <button class="btn" id="reset">Reset</button>
+    <span class="chip" id="score">—</span>
+    <span class="chip" id="breakdown">—</span>
+    <label class="switch"><input type="checkbox" id="onlyWrong"> only incorrect</label>
+    <label class="switch"><input type="checkbox" id="dark"> dark</label>
+    <button class="btn" id="timerBtn">Start</button><span class="chip" id="timer">00:00</span>
+    <a class="btn" href="all.html">ALL (80)</a>
+    <a class="btn" href="audit.html">AUDIT</a>
+  </div>
+  <div class="controls">
+    <label>Count:
+      <select id="countSel">
+        <option>10</option><option selected>15</option><option>20</option><option>30</option>
+        <option>50</option><option>80</option><option value="all">All (80)</option>
+      </select>
+    </label>
+  </div>
+  <div id="app">Loading…</div>
+</div>
+<script>
+function esc(s){return String(s).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function renderTextBlock(txt){
+  const paras = String(txt||'').split(/\\n{2,}/);
+  let out='';
+  for(const p of paras){
+    const lines = p.split(/\\n/).filter(l=>l.trim().length>0);
+    const eqCount = lines.filter(l=>l.includes('=')).length;
+    const mostlyEq = eqCount >= Math.max(1, Math.floor(lines.length*0.5));
+    if(mostlyEq){
+      out += '<div class="eq-block">';
+      lines.forEach((l,i)=>{
+        const parts = l.split('=');
+        if(parts.length===2){
+          const lhs = esc(parts[0].trim()), rhs = esc(parts[1].trim());
+          out += '<div class="eq-row'+(i===lines.length-1?' final':'')+'"><span class="lhs">'+lhs+'</span><span class="eq">=</span><span class="rhs">'+rhs+'</span></div>';
+        } else {
+          out += '<div class="eq-row"><span class="lhs">'+esc(l)+'</span></div>';
+        }
+      });
+      out += '</div>';
+    } else {
+      out += '<pre>'+esc(p)+'</pre>';
+    }
+  }
+  return out;
+}
+function renderSegments(segments){
+  let html='';
+  for(const seg of (segments||[])){
+    if(seg.type==='text'){
+      if(seg.text && seg.text.trim()){ html+=renderTextBlock(seg.text); }
+    } else if(seg.type==='table'){
+      const rows = seg.rows||[], hdr = seg.header_rows||0;
+      html+='<table class="grid">';
+      if(hdr>0 && rows.length){
+        html+='<thead><tr>'+rows[0].map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead>';
+      }
+      const body = hdr>0 ? rows.slice(hdr) : rows;
+      html+='<tbody>';
+      for(const r of body){ html+='<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>'; }
+      html+='</tbody></table>';
+    } else if(seg.type==='image'){
+      const src = seg.src || ''; const alt = seg.alt || 'figure';
+      html+='<figure style="margin:8px 0;"><img src="'+esc(src)+'" alt="'+esc(alt)+'" style="max-width:100%;height:auto;border:1px solid var(--grid);border-radius:8px;"/><figcaption style="font-size:12px;color:var(--muted);margin-top:4px;">'+esc(alt)+'</figcaption></figure>';
+    }
+  }
+  return html;
+}
+let DATA=[], state=JSON.parse(localStorage.getItem('frm_v7')||'{}');
+if(state.theme) document.documentElement.setAttribute('data-theme', state.theme);
+const dark = document.getElementById('dark'); dark.checked = (document.documentElement.getAttribute('data-theme')==='dark');
+dark.onchange = ()=>{ document.documentElement.setAttribute('data-theme', dark.checked?'dark':'light'); state.theme=dark.checked?'dark':'light'; save(); };
+let elapsed=state.elapsed||0, tick=null, t0=null;
+const timerEl=document.getElementById('timer'); function fmt(s){let m=Math.floor(s/60),ss=s%60;return (m<10?'0':'')+m+':' + (ss<10?'0':'')+ss;} timerEl.textContent=fmt(elapsed);
+document.getElementById('timerBtn').onclick = (e)=>{
+  const btn=e.target;
+  if(!tick && elapsed===0){ t0=Date.now(); tick=setInterval(()=>{ elapsed=Math.floor((Date.now()-t0)/1000); timerEl.textContent=fmt(elapsed); state.elapsed=elapsed; save(); },500); btn.textContent='Pause'; }
+  else if(tick){ clearInterval(tick); tick=null; btn.textContent='Resume'; state.elapsed=elapsed; save(); }
+  else { t0=Date.now()-elapsed*1000; tick=setInterval(()=>{ elapsed=Math.floor((Date.now()-t0)/1000); timerEl.textContent=fmt(elapsed); state.elapsed=elapsed; save(); },500); btn.textContent='Pause'; }
+};
+function save(){ localStorage.setItem('frm_v7', JSON.stringify(state)); }
+const app=document.getElementById('app');
+let answers=state.answers||{}, filterWrong=false;
+function render(items){
+  app.innerHTML='';
+  for(const q of items){
+    const chosen = answers[q.number];
+    const show = !filterWrong || (chosen && chosen!==q.answer);
+    if(!show) continue;
+    const card=document.createElement('div'); card.className='card';
+    let html = '<div class="content"><div><strong>Q'+q.number+'.</strong>'+renderSegments(q.segments)+'</div>';
+    html += '<div class="opts">';
+    for(const L of ['A','B','C','D']){
+      const txt = (q.options && q.options[L]) || '';
+      html += '<label class="opt"><input type="radio" name="q'+q.number+'" value="'+L+'"'+(chosen===L?' checked':'')+'> '+L+'. <span>'+esc(txt)+'</span></label>';
+    }
+    html += '</div><details><summary>Official solution</summary>';
+    html += '<div class="official">'+renderSegments(q.official_segments)+'</div>';
+    html += '<div class="chip">Correct: <b>'+esc(q.answer||'?')+'</b></div>';
+    html += '</details></div>';
+    card.innerHTML = html;
+    card.addEventListener('change', (e)=>{
+      if(e.target && e.target.name==='q'+q.number){ answers[q.number]=e.target.value; state.answers=answers; save(); }
+    });
+    app.appendChild(card);
+  }
+}
+function pickSet(){
+  const val=document.getElementById('countSel').value;
+  let want=(val==='all')?DATA.length:parseInt(val,10)||15;
+  if(want>DATA.length) want=DATA.length;
+  const pool=DATA.slice().sort(()=>Math.random()-0.5);
+  return pool.slice(0,want);
+}
+function checkScore(){
+  const inputs=document.querySelectorAll('input[type=radio]:checked');
+  let total=inputs.length, correct=0;
+  for(const inp of inputs){
+    const num=parseInt(inp.name.replace('q',''),10);
+    const q=DATA.find(x=>x.number===num);
+    if(q && q.answer===inp.value) correct++;
+  }
+  const pct=total?Math.round(correct*100/total):0;
+  const tPerQ=total?(elapsed/total).toFixed(1):'0.0';
+  document.getElementById('score').textContent='Score: '+correct+'/'+total;
+  document.getElementById('breakdown').textContent=pct+'% • '+fmt(elapsed)+' total • '+tPerQ+'s/Q';
+}
+document.getElementById('check').onclick = checkScore;
+document.getElementById('newSet').onclick = ()=>{ render(pickSet()); };
+document.getElementById('reset').onclick = ()=>{ if(!confirm('Reset progress?'))return; localStorage.removeItem('frm_v7'); location.reload(); };
+document.getElementById('onlyWrong').onchange=(e)=>{ filterWrong=e.target.checked; render(pickSet()); };
+fetch('data.json', {cache:'no-store'}).then(r=>r.json()).then(data=>{ DATA=data; render(pickSet()); });
+</script>
+</body>
+</html>
